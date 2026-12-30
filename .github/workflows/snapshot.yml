@@ -38,6 +38,10 @@ jobs:
         run: node scripts/build-ecosystem.mjs
         timeout-minutes: 25
         continue-on-error: true
+      - name: Build exchange flows
+        run: node scripts/build-exchange.mjs
+        timeout-minutes: 15
+        continue-on-error: true
       - name: Build overview summary
         run: node scripts/build-summary.mjs
       - name: Scan holders (incremental, time-budgeted)

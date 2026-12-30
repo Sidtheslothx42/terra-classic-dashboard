@@ -23,7 +23,11 @@ const MODULES = {
   terra1vlthgax23ca9syk7xgaz347xmf4nunefpvvhws: "Interchain accounts",
 };
 // Exchange wallets are labelled only with a cited public source. None are confirmed yet.
-const EXCHANGES = {};
+const EXCHANGES = {
+  terra1lsmt5a8vqqus5fwslx8pyyemgjtg4y6uvj5ry9: { name: "Binance cold wallet", source: "Governance proposal #12239 (v4.2.0 upgrade)", sourceUrl: "https://finder.terraclassic.community/columbus-5/gov/12239" },
+  terra1tf9mt0tt84mn26zccazpeduf7axvw6a7yy9u7x: { name: "Binance hot wallet", source: "Governance proposal #12239 (v4.2.0 upgrade)", sourceUrl: "https://finder.terraclassic.community/columbus-5/gov/12239" },
+  terra18vnrzlzm2c4xfsx382pj2xndqtt00rvhu24sqe: { name: "Binance burn wallet", source: "lunc.asia Binance LUNC Burn", sourceUrl: "https://lunc.asia/binance-lunc-burn" },
+};
 const BUCKETS = [
   ["< 1", 0, 1], ["1 – 1K", 1, 1e3], ["1K – 100K", 1e3, 1e5], ["100K – 1M", 1e5, 1e6],
   ["1M – 10M", 1e6, 1e7], ["10M – 100M", 1e7, 1e8], ["100M – 1B", 1e8, 1e9], ["≥ 1B", 1e9, Infinity],
@@ -102,7 +106,7 @@ async function main() {
       const supply = Number((await get("/cosmos/bank/v1beta1/supply/by_denom?denom=" + denom)).amount.amount) / 1e6;
       for (const t of top) {
         if (MODULES[t.addr]) { t.kind = "module"; t.label = MODULES[t.addr]; continue; }
-        if (EXCHANGES[t.addr]) { t.kind = "exchange"; t.label = EXCHANGES[t.addr].name; t.source = EXCHANGES[t.addr].source; continue; }
+        if (EXCHANGES[t.addr]) { t.kind = "exchange"; t.label = EXCHANGES[t.addr].name; t.source = EXCHANGES[t.addr].source; t.sourceUrl = EXCHANGES[t.addr].sourceUrl; continue; }
         const c = await isContract(t.addr);
         if (c != null) { t.kind = "contract"; t.label = c ? "Contract · " + c : "Contract"; }
       }
@@ -122,7 +126,7 @@ async function main() {
         top50Share: share(50),
         top100Share: share(100),
         top10ShareExModules: exTop.slice(0, 10).reduce((s, t) => s + t.a, 0) / supply,
-        top: top.map((t, i) => ({ rank: i + 1, addr: t.addr, amount: Math.round(t.a), share: t.a / supply, kind: t.kind || null, label: t.label || null, source: t.source || null })),
+        top: top.map((t, i) => ({ rank: i + 1, addr: t.addr, amount: Math.round(t.a), share: t.a / supply, kind: t.kind || null, label: t.label || null, source: t.source || null, sourceUrl: t.sourceUrl || null })),
         history: h2,
       };
     } else if (!out.denoms[denom]) {

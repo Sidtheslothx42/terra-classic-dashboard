@@ -454,6 +454,7 @@
         (daysArr.length ? barsChart(daysArr.slice(-31).map((d) => ({ x: dayLabel(d.d), value: d.txs, partial: !d.complete, tip: d.d + " UTC · " + F.num(d.txs) + " txs · " + F.num(d.blocks) + " blocks" + (d.complete ? "" : " (partial)") })), { color: COL.lunc }) : '<div class="muted small">Unavailable.</div>') +
         '<div class="note">Active accounts are not shown: counting unique signers needs every transaction decoded, which the free public endpoints cannot serve reliably.</div></div>' +
       ibcCards(ibc) +
+      exchangeCard() +
       '<div class="card"><h3>Top tokens by liquidity <span class="right">Terraswap pools · both sides valued at current prices</span></h3>' +
         (liq && liq.tokens ? '<div class="pool-list">' + liq.tokens.filter((t) => t.usd > 0).slice(0, 12).map((t) => '<div class="pool-row"><span class="nm">' + esc(t.symbol) + '</span><div class="track"><i style="width:' + ((t.usd / Math.max(...liq.tokens.map((x) => x.usd), 1)) * 100).toFixed(1) + '%;background:' + COL.community + '"></i></div><span class="amt">' + usd(t.usd) + " · " + t.pools + " pools</span></div>").join("") + '</div><div class="note">' + liq.pairs + " Terraswap pairs scanned. Other DEXs (Terraport, Garuda, CL8Y) are not included.</div>" : '<div class="muted small">Unavailable.</div>') + "</div>";
     A.bindTips(el);
@@ -497,6 +498,7 @@
     const Fl = X.flows || {};
     for (const u of Fl.undelegations || []) if (u.a >= 20e6) out.push({ t: u.t, kind: "staking", level: "warn", title: "Large unbond", body: compact(u.a) + " LUNC undelegated from " + valName(u.v) + ", unlocks " + F.utc(u.c, { dateOnly: true }) });
     for (const r of Fl.redelegations || []) if (r.a >= 20e6) out.push({ t: r.t, kind: "staking", level: "neutral", title: "Large redelegation", body: compact(r.a) + " LUNC moved from " + valName(r.s) + " to " + valName(r.v) });
+    for (const e of (X.exch && X.exch.large) || []) out.push({ t: e.t, kind: "exchange", level: e.dir === "in" ? "warn" : "neutral", title: "Large exchange " + (e.dir === "in" ? "inflow" : "outflow"), body: (e.lunc ? compact(e.lunc) + " LUNC" : "") + (e.ustc ? " " + compact(e.ustc) + " USTC" : "") + (e.dir === "in" ? " moved into " : " moved out of ") + "Binance" + (e.burn ? " (burn module)" : "") });
     // validator set changes between stored snapshots
     const vs = histValidators();
     for (const v of vs) out.push(v);
@@ -747,6 +749,35 @@
       '<div class="card" style="margin-top:14px"><h3>Top 100 ' + sym + ' holders <span class="right">Finder · Mintscan</span></h3><div class="table-wrap"><table class="vals"><thead><tr><th>#</th><th class="l">Address</th><th>' + sym + "</th><th>Share</th></tr></thead><tbody>" + rows + "</tbody></table></div>" +
       '<div class="note">' + esc(X.holders.note || "") + " Module accounts and contracts are tagged from on-chain identity. Exchange wallets are labelled only when a public source confirms them.</div></div>";
     A.bindTips(el);
+  }
+
+
+  // ---------- exchange flows ----------
+  async function loadExchange() {
+    if (X.exch || X.exchLoading) return;
+    X.exchLoading = true;
+    X.exch = await A.local("data/exchange-flows.json").catch(() => null);
+    X.exchLoading = false;
+    if (X.exch) { renderActivity(); if (window.TC_EXTRA) render(); }
+  }
+  function signedLunc(v) { return (v > 0 ? "+" : v < 0 ? "−" : "") + compact(Math.abs(v)); }
+  function exchangeCard() {
+    const F0 = X.exch;
+    if (!F0) { loadExchange(); return ""; }
+    const wn = (w, label) => hero("Net LUNC · " + label, signedLunc(w.luncNet) + " <small>LUNC</small>", "in " + compact(w.luncIn) + " · out " + compact(w.luncOut), w.luncNet > 0 ? "good" : w.luncNet < 0 ? "red" : "");
+    const days = F0.daily || [];
+    const items = days.map((d) => ({ x: dayLabel(d.d), value: d.luncIn - d.luncOut, tip: d.d + " UTC · in " + compact(d.luncIn) + " · out " + compact(d.luncOut) + " · net " + signedLunc(d.luncIn - d.luncOut) + " LUNC", segs: [{ value: Math.abs(d.luncIn - d.luncOut), color: d.luncIn - d.luncOut >= 0 ? COL.good : COL.bad }] }));
+    const bal = Object.fromEntries((F0.balances || []).map((b) => [b.addr, b]));
+    const wallets = F0.exchanges.map((x) => { const p = F0.windows.d7.perWallet.find((y) => y.addr === x.addr) || {}; const b = bal[x.addr] || {}; return '<tr><td class="l"><a class="addr" href="' + FINDER_ACC + x.addr + '" target="_blank" rel="noopener">' + esc(shortAddr(x.addr)) + "</a> <b>" + esc(x.name) + "</b> · " + esc(x.role) + '</td><td>' + compact(b.lunc || 0) + "</td><td>" + compact(b.ustc || 0) + "</td><td>" + signedLunc((p.luncIn || 0) - (p.luncOut || 0)) + '</td><td class="l"><a href="' + esc(x.sourceUrl) + '" target="_blank" rel="noopener">' + esc(x.source) + " ↗</a></td></tr>"; }).join("");
+    const large = (F0.large || []).slice(0, 15).map((e) => '<div class="feed-row mv"><span class="muted small">' + F.utc(e.t) + '</span><span class="tag ' + (e.dir === "in" ? "good" : "warn") + '">' + (e.dir === "in" ? "Inflow" : "Outflow") + '</span><span class="body">' + (e.lunc ? compact(e.lunc) + " LUNC" : "") + (e.ustc ? " " + compact(e.ustc) + " USTC" : "") + (e.dir === "in" ? " into " : " out of ") + "Binance · " + (e.burn ? "burn module" : '<a class="addr" href="' + FINDER_ACC + esc(e.cp) + '" target="_blank" rel="noopener">' + esc(shortAddr(e.cp)) + "</a>") + ' · <a href="' + FINDER_TX + e.hash + '" target="_blank" rel="noopener">tx ↗</a></span></div>').join("");
+    const w7 = F0.windows.d7;
+    return '<div class="card" style="margin-top:14px"><h3>Exchange flows · Binance <span class="right">LUNC and USTC · UTC</span></h3>' +
+      '<div class="heroes">' + wn(F0.windows.h24, "24h") + wn(w7, "7d") + wn(F0.windows.d30, "30d") +
+      hero("Net USTC · 7d", signedLunc(w7.ustcNet) + " <small>USTC</small>", "in " + compact(w7.ustcIn) + " · out " + compact(w7.ustcOut), "") + "</div>" +
+      '<h3 style="margin-top:10px">Daily net LUNC flow <span class="right">green = net inflow to Binance · red = net outflow</span></h3>' + (items.length ? barsChart(items) : "") +
+      '<div class="table-wrap" style="margin-top:10px"><table class="vals"><thead><tr><th class="l">Wallet</th><th>LUNC balance</th><th>USTC balance</th><th>7d net LUNC</th><th class="l">Source</th></tr></thead><tbody>' + wallets + "</tbody></table></div>" +
+      (large ? '<h3 style="margin-top:10px">Large transfers</h3><div class="feed moves">' + large + "</div>" : "") +
+      '<div class="note">' + esc(F0.note) + " Only wallets confirmed by the cited public sources are included.</div></div>";
   }
 
   // ---------- render hook ----------
