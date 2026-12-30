@@ -40,14 +40,34 @@
   };
   for (const k of Object.keys(LABELS)) if (!LABELS[k]) delete LABELS[k];
 
-  async function load() {
+  const later = (fn) => ("requestIdleCallback" in window ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500));
+  async function loadFull() {
+    if (X.full || X.fullLoading) return;
+    X.fullLoading = true;
     const [b, f, e, n] = await Promise.all([
       A.local("data/burners.json").catch(() => null),
       A.local("data/staking-flows.json").catch(() => null),
       A.local("data/ecosystem.json").catch(() => null),
       A.local("data/validator-names.json").catch(() => null),
     ]);
-    X.burners = b; X.flows = f; X.eco = e; X.names = n || {}; X.loaded = true;
+    X.fullLoading = false;
+    if (b) X.burners = b;
+    if (f) X.flows = f;
+    if (e) X.eco = e;
+    if (n) X.names = n;
+    X.full = !!(b && f && e);
+    X.loaded = true;
+    render();
+  }
+  async function load() {
+    if (X.full) return loadFull();
+    const o = await A.local("data/overview-extra.json").catch(() => null);
+    if (o) {
+      X.burners = o.burners; X.flows = o.flows; X.eco = o.eco; X.names = o.names || {}; X.loaded = true;
+      later(loadFull);
+      return;
+    }
+    return loadFull();
   }
 
   function valName(op) {
@@ -154,6 +174,7 @@
 
   // ---------- leaderboard ----------
   function leaderboardCard() {
+    if (!X.burners || !X.burners.windows) return '<div class="card"><h3>Burn leaderboard</h3><div class="muted small">Loading…</div></div>';
     const B = X.burners;
     if (!B) return '<div class="card"><h3>Burn leaderboard</h3><div class="muted small">Leaderboard data unavailable.</div></div>';
     const w = B.windows[X.boardWin] || { top: [] };
@@ -193,11 +214,11 @@
     for (let i = 0; i < 21; i++) buckets.push({ t: start.getTime() + i * 86400e3, amount: 0, n: 0 });
     let later = 0, pending = 0;
     for (const u of Fl.unbonding || []) {
-      const c = Date.parse(u.c);
+      const c = Date.parse(Array.isArray(u) ? u[1] : u.c);
       if (c < now) continue;
-      pending += u.a;
+      pending += Array.isArray(u) ? u[0] : u.a;
       const idx = Math.floor((c - start.getTime()) / 86400e3);
-      if (idx >= 0 && idx < 21) { buckets[idx].amount += u.a; buckets[idx].n++; } else if (idx >= 21) later += u.a;
+      if (idx >= 0 && idx < 21) { const ua = Array.isArray(u) ? u[0] : u.a; buckets[idx].amount += ua; buckets[idx].n++; } else if (idx >= 21) later += (Array.isArray(u) ? u[0] : u.a);
     }
     const sorted = buckets.map((b) => b.amount).slice().sort((a, b) => b - a);
     const peakCut = sorted[2] || 0;
@@ -329,7 +350,7 @@
     const el = $("tab-treasury");
     if (!el) return;
     const E = X.eco;
-    if (!E || !E.treasury) { el.innerHTML = '<div class="card">Treasury data unavailable.</div>'; return; }
+    if (!E || !E.treasury || !E.treasury.holdings) { el.innerHTML = '<div class="card">Treasury data unavailable.</div>'; return; }
     const T = E.treasury;
     const priced = T.holdings.filter((h) => h.usd != null);
     const unpriced = T.holdings.filter((h) => h.usd == null);

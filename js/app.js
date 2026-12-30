@@ -722,8 +722,14 @@
   }
 
   // ---------- shell ----------
-  function renderAll() {
-    renderOverview(); renderPrice(); renderTax(); renderBurns(); renderSupply(); renderValidators(); renderChain();
+  const rendered = {};
+  function renderAll(force) {
+    // Render the visible tab now; other tabs render when first opened (lazy tabs).
+    const fns = { overview: renderOverview, price: renderPrice, tax: renderTax, burns: renderBurns, supply: renderSupply, validators: renderValidators, chain: renderChain };
+    for (const t of Object.keys(fns)) {
+      if (force === true || t === S.tab || t === "overview") { fns[t](); rendered[t] = true; }
+      else rendered[t] = false;
+    }
     if (window.TC_EXTRA && window.TC_EXTRA.render) { try { window.TC_EXTRA.render(); } catch (e) { console.warn("extra", e); } }
     renderStatus();
   }
@@ -759,6 +765,7 @@
     document.querySelectorAll(".tab").forEach((s) => { s.hidden = s.dataset.tab !== tab; });
     document.querySelectorAll(".tabbar a[data-tab]").forEach((a) => a.classList.toggle("on", a.dataset.tab === tab));
     try { localStorage.setItem("tc_tab", tab); } catch (e) {}
+    if (rendered[tab] === false) renderAll(true);
     document.dispatchEvent(new Event("tg-tab"));
     window.dispatchEvent(new Event("resize"));
   }

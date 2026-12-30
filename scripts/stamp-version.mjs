@@ -9,7 +9,7 @@ const h = crypto.createHash("sha1");
 for (const f of files) h.update(f + "\0" + fs.readFileSync(new URL(f, root), "utf8").replace(/\?v=[A-Za-z0-9._-]+/g, "?v="));
 const version = h.digest("hex").slice(0, 10);
 let changed = 0;
-for (const f of ["index.html", "js/app.js"]) {
+for (const f of ["index.html", "js/app.js", "js/extra.js"]) {
   const url = new URL(f, root);
   const src = fs.readFileSync(url, "utf8");
   const out = src.replace(/\?v=[A-Za-z0-9._-]+/g, "?v=" + version);
