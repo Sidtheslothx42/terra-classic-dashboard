@@ -213,10 +213,21 @@
     });
     const peak = W.buckets.slice().sort((a, b) => b.amount - a.amount)[0];
     return '<div class="card"><h3>Unbonding wave · next 21 days <span class="right">LUNC unlocking per UTC day</span></h3>' +
-      '<div class="params" style="margin-bottom:8px">' + param("Unlocking · 21 days", compact(W.pending) + " LUNC", "tracked entries") + param("Next 7 days", compact(W.next7) + " LUNC") + param("Peak day", peak && peak.amount ? dLabel(peak.t) : "—", peak && peak.amount ? compact(peak.amount) + " LUNC" : "") + param("Later than 21 days", compact(W.later) + " LUNC") + "</div>" +
+      '<div class="params" style="margin-bottom:8px">' + param("Unlocking · 21 days", compact(W.pending) + " LUNC", X.flows.source === "chain" ? "unbonding delegations on chain" : "tracked entries") + param("Next 7 days", compact(W.next7) + " LUNC") + param("Peak day", peak && peak.amount ? dLabel(peak.t) : "—", peak && peak.amount ? compact(peak.amount) + " LUNC" : "") + param("Later than 21 days", compact(W.later) + " LUNC") + "</div>" +
       barsChart(items) +
       '<div class="legend"><span><i class="sw" style="background:' + COL.burnSoft + '"></i>Peak days (top 3)</span><span><i class="sw" style="background:' + COL.unbond + '"></i>Other days</span></div>' +
-      '<div class="note">From undelegate messages since ' + (X.burners && X.burners.indexStart ? F.utc(X.burners.indexStart.time, { dateOnly: true }) : "index start") + ". " + esc(X.flows.note ? "Cancelled unbondings are not removed, so totals can be slightly high." : "") + " Chain-wide unbonding now: " + (A.chain() ? compact(A.chain().state.unbonding) + " LUNC" : "—") + ".</div></div>";
+      '<div class="note">' + unbondingExplain() + "</div></div>";
+  }
+
+
+  function unbondingExplain() {
+    const R = X.flows && X.flows.reconcile;
+    if (!R) return "Chain-wide unbonding now: " + (A.chain() ? compact(A.chain().state.unbonding) + " LUNC" : "—") + ".";
+    const diff = Math.abs(R.difference);
+    return "Entries come from chain state for every validator, so undelegations made through contracts are included and cancelled unbondings are excluded. " +
+      "The staking pool’s not-bonded total of " + compact(R.notBondedPool) + " LUNC is larger than the " + compact(R.unbondingDelegations) + " LUNC unlocking, because it also holds stake still delegated to validators that are no longer bonded: " +
+      compact(R.stakeOnUnbondedValidators) + " LUNC on " + R.unbondedValidators + " unbonded validators and " + compact(R.stakeOnUnbondingValidators) + " LUNC on " + R.unbondingValidators + " unbonding validators. " +
+      "Those delegations have no unlock date until the delegator undelegates. Sum of the three: " + compact(R.explained) + " LUNC" + (diff < 1 ? ", matching the pool exactly." : ", difference " + compact(R.difference) + " LUNC.");
   }
 
   // ---------- redelegations ----------

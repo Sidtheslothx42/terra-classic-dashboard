@@ -291,11 +291,70 @@ async function main() {
     for (const v of all) names[v.operator_address] = v.description.moniker;
     if (all.length) writeJson("validator-names.json", names);
   } catch (e) { log("validator names failed", e.message); }
+  // Chain-state unbonding: every validator's unbonding delegations, read from the LCD.
+  // This includes undelegations made through contracts (which the message.action index misses)
+  // and excludes cancelled unbondings, so it matches the chain exactly.
+  async function chainUnbonding() {
+    const vals = [];
+    let key = null;
+    for (let i = 0; i < 10; i++) {
+      const j = await lcd("/cosmos/staking/v1beta1/validators?pagination.limit=200" + (key ? "&pagination.key=" + encodeURIComponent(key) : ""));
+      vals.push(...j.validators);
+      key = j.pagination && j.pagination.next_key;
+      if (!key) break;
+    }
+    const pool = (await lcd("/cosmos/staking/v1beta1/pool")).pool;
+    const entries = [];
+    const names = readJson("validator-names.json", {});
+    const queue = vals.slice();
+    async function worker() {
+      while (queue.length) {
+        const v = queue.shift();
+        names[v.operator_address] = v.description.moniker;
+        let k = null;
+        for (let i = 0; i < 50; i++) {
+          const d = await lcd("/cosmos/staking/v1beta1/validators/" + v.operator_address + "/unbonding_delegations?pagination.limit=500" + (k ? "&pagination.key=" + encodeURIComponent(k) : ""));
+          for (const ub of d.unbonding_responses || []) for (const e of ub.entries || []) entries.push({ h: Number(e.creation_height), d: ub.delegator_address, v: ub.validator_address, a: Number(e.balance) / 1e6, c: e.completion_time });
+          k = d.pagination && d.pagination.next_key;
+          if (!k) break;
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    const sum = (st) => vals.filter((v) => v.status === st).reduce((t, v) => t + Number(v.tokens) / 1e6, 0);
+    const cnt = (st) => vals.filter((v) => v.status === st).length;
+    const ubd = entries.reduce((t, e) => t + e.a, 0);
+    const notBonded = Number(pool.not_bonded_tokens) / 1e6;
+    const onUnbonded = sum("BOND_STATUS_UNBONDED"), onUnbonding = sum("BOND_STATUS_UNBONDING");
+    const topUnbonded = vals.filter((v) => v.status !== "BOND_STATUS_BONDED").map((v) => ({ v: v.operator_address, name: v.description.moniker, status: v.status.replace("BOND_STATUS_", "").toLowerCase(), jailed: !!v.jailed, tokens: Number(v.tokens) / 1e6 })).sort((a, b) => b.tokens - a.tokens).slice(0, 10);
+    return {
+      entries,
+      reconcile: {
+        notBondedPool: notBonded,
+        unbondingDelegations: ubd,
+        unbondingEntries: entries.length,
+        stakeOnUnbondedValidators: onUnbonded,
+        unbondedValidators: cnt("BOND_STATUS_UNBONDED"),
+        stakeOnUnbondingValidators: onUnbonding,
+        unbondingValidators: cnt("BOND_STATUS_UNBONDING"),
+        explained: ubd + onUnbonded + onUnbonding,
+        difference: notBonded - (ubd + onUnbonded + onUnbonding),
+        topNonBonded: topUnbonded,
+      },
+    };
+  }
   writeJson("staking-events.json", s);
+  let chainUb = null;
+  try { chainUb = await chainUnbonding(); log("chain unbonding", JSON.stringify(chainUb.reconcile).slice(0, 400)); } catch (e) { log("chain unbonding failed", e.message); }
+  const waveEntries = chainUb ? chainUb.entries.map((u) => ({ h: u.h, t: null, d: u.d, v: u.v, a: u.a, c: u.c })) : unbonding;
   writeJson("staking-flows.json", {
     generatedAt: new Date().toISOString(),
-    note: "From undelegate and redelegate messages in the public tx index. Undelegations cancelled with MsgCancelUnbondingDelegation (" + s.cancels.length + " since index start) are not removed, so the wave can slightly overstate unlocks.",
-    unbonding,
+    source: chainUb ? "chain" : "tx-index",
+    note: chainUb
+      ? "Unbonding entries read from chain state for every validator. Includes undelegations made through contracts and excludes cancelled unbondings."
+      : "From undelegate messages in the public tx index (chain-state read failed on this run).",
+    reconcile: chainUb ? chainUb.reconcile : null,
+    unbonding: waveEntries,
     undelegations: undelRecent,
     redelegations: redel,
     cancels: s.cancels.length,
