@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Terra Classic Monitor · LUNC on columbus-5</title>
+  <meta name="description" content="Visual dashboard for LUNC on Terra Classic (columbus-5): price, chain tax and split, burns, supply, bonded validator set, oracle and community pool." />
+  <meta name="theme-color" content="#050505" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css?v=3b07299b95" />
+  <link rel="stylesheet" href="css/deepstate.css?v=3b07299b95" />
+  <link rel="stylesheet" href="css/classic.css?v=3b07299b95" />
+  <script src="js/embed.js?v=3b07299b95"></script>
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#overview">
+        <img class="brand-oct" src="assets/octopus.svg" alt="" width="50" height="44" />
+        <span class="brand-text"><b>Terra Classic</b><small><i class="dot lunc"></i> LUNC · columbus-5 · DeepState</small></span>
+      </a>
+      <div class="top-links">
+        <a class="gov-link" href="https://sidtheslothx42.github.io/terra-governance-tracker/#overview/lunc">LUNC governance ↗</a>
+      </div>
+      <div class="top-status" id="topStatus"><span class="live-dot"></span><span id="topStatusText">Loading…</span></div>
+    </div>
+  </header>
+
+  <nav class="tabbar" id="tabbar" aria-label="Sections">
+    <div class="wrap tabbar-inner" id="tabbarInner">
+      <a href="#overview" data-tab="overview">Overview</a>
+      <a href="#price" data-tab="price">Price</a>
+      <a href="#tax" data-tab="tax">Tax</a>
+      <a href="#burns" data-tab="burns">Burns</a>
+      <a href="#supply" data-tab="supply">Supply</a>
+      <a href="#validators" data-tab="validators">Validators</a>
+      <a href="#chain" data-tab="chain">Chain</a>
+    </div>
+  </nav>
+
+  <main class="wrap" id="main">
+    <div id="banner" class="banner" hidden></div>
+    <section class="tab" id="tab-overview" data-tab="overview"></section>
+    <section class="tab" id="tab-price" data-tab="price" hidden></section>
+    <section class="tab" id="tab-tax" data-tab="tax" hidden></section>
+    <section class="tab" id="tab-burns" data-tab="burns" hidden></section>
+    <section class="tab" id="tab-supply" data-tab="supply" hidden></section>
+    <section class="tab" id="tab-validators" data-tab="validators" hidden></section>
+    <section class="tab" id="tab-chain" data-tab="chain" hidden></section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div id="footerSources"></div>
+      <div id="footerUpdated"></div>
+      <div class="muted">Read-only · times in UTC · community dashboard, not affiliated with Terra Classic teams</div>
+    </div>
+  </footer>
+
+  <div class="tip" id="tip" hidden></div>
+
+  <script src="js/format.js?v=3b07299b95"></script>
+  <script src="js/charts.js?v=3b07299b95"></script>
+  <script src="js/app.js?v=3b07299b95"></script>
+</body>
+</html>

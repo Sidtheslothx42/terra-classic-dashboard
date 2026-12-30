@@ -1,0 +1,25 @@
+
+import { chromium } from "./tools/node_modules/playwright/index.mjs";
+const base = "http://127.0.0.1:8823/";
+const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome" });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+const p = await ctx.newPage();
+const errors = [];
+p.on("pageerror", (e) => errors.push(e.message));
+await p.goto(base + "#price", { waitUntil: "networkidle" });
+await p.waitForTimeout(3000);
+const cv = await p.$("#priceCanvas");
+await cv.scrollIntoViewIfNeeded();
+const box = await cv.boundingBox();
+const hash = () => p.evaluate(() => { const c = document.querySelector("#priceCanvas"); return c.toDataURL().length + ":" + c.toDataURL().slice(-40); });
+const h0 = await hash();
+await p.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+for (let i = 0; i < 3; i++) await p.mouse.wheel(0, -300);
+await p.waitForTimeout(400);
+const h1 = await hash();
+await p.screenshot({ path: "shots/price-zoom-1440.png" });
+await p.mouse.dblclick(box.x + box.width * 0.7, box.y + box.height / 2);
+await p.waitForTimeout(400);
+const h2 = await hash();
+console.log(JSON.stringify({ changedByZoom: h0 !== h1, resetRestored: h0 === h2, errors }));
+await browser.close();
