@@ -22,8 +22,9 @@ jobs:
           node-version: 24
       - name: Install Playwright
         run: |
+          mkdir -p test/tools
           cd test/tools
-          npm install --no-audit --no-fund
+          npm install --no-audit --no-fund playwright
           npx playwright install --with-deps chromium
       - name: Render daily card
         run: node scripts/render-card.mjs
