@@ -710,6 +710,45 @@
       '</div><div class="note">The oracle pool receives its share of the burn tax and funds oracle rewards.</div></div></div>';
   }
 
+
+  // ---------- holders ----------
+  async function loadHolders() {
+    if (X.holders || X.holdersLoading) return;
+    X.holdersLoading = true;
+    X.holders = await A.local("data/holders.json").catch(() => null);
+    X.holdersLoading = false;
+    renderHolders();
+  }
+  function renderHolders() {
+    const el = $("tab-holders");
+    if (!el) return;
+    if (!X.holders) { loadHolders(); el.innerHTML = '<div class="card"><div class="muted small">Loading holders…</div></div>'; return; }
+    const den = X.holdDenom === "uusd" ? "uusd" : "uluna";
+    const H = X.holders.denoms && X.holders.denoms[den];
+    const toggle = seg("holdDenom", [["uluna", "LUNC"], ["uusd", "USTC"]], den);
+    if (!H || H.count == null) {
+      el.innerHTML = '<div class="card"><h3>Holders <span class="right">' + toggle + '</span></h3><div class="muted small">Holder scan in progress' + (H && H.progress ? " · " + F.num(H.progress.holdersSoFar) + " addresses so far" : "") + ".</div></div>";
+      return;
+    }
+    const sym = H.symbol;
+    const hist = (H.history || []).map((h) => [Date.parse(h.d + "T00:00:00Z"), h.count]);
+    const maxB = Math.max(...H.buckets.map((b) => b.n), 1);
+    const buckets = H.buckets.map((b) => '<div class="lb-row" style="display:grid;grid-template-columns:110px 1fr 90px 90px;gap:8px;align-items:center;font-size:12.5px;margin:4px 0"><span>' + esc(b.label) + " " + sym + '</span><div class="lb-bar"><i style="width:' + ((b.n / maxB) * 100).toFixed(1) + '%;background:' + COL.lunc + '"></i></div><span style="text-align:right">' + F.num(b.n) + '</span><span style="text-align:right" class="muted">' + compact(b.amount) + "</span></div>").join("");
+    const rows = H.top.map((t) => '<tr><td>' + t.rank + '</td><td class="l"><a class="addr" href="' + FINDER_ACC + esc(t.addr) + '" target="_blank" rel="noopener">' + esc(shortAddr(t.addr)) + '</a> <button type="button" class="copybtn" data-copy="' + esc(t.addr) + '" title="Copy address">⧉</button> <a class="muted small" href="https://www.mintscan.io/terra-classic/address/' + esc(t.addr) + '" target="_blank" rel="noopener">Mintscan</a>' + (t.label ? ' <span class="tag ' + (t.kind === "module" ? "blue" : t.kind === "exchange" ? "warn" : "") + '">' + esc(t.label) + "</span>" : "") + "</td><td>" + compact(t.amount) + "</td><td>" + pctv(t.share, 2) + "</td></tr>").join("");
+    el.innerHTML = '<div class="heroes">' +
+      hero(sym + " holders", F.num(H.count), "addresses with a balance", "blue") +
+      hero("Top 10 share", pctv(H.top10Share, 1), "of supply, incl. module accounts", "warn") +
+      hero("Top 10 excl. modules", pctv(H.top10ShareExModules, 1), "of supply", "") +
+      hero("Top 100 share", pctv(H.top100Share, 2), "of supply", "") +
+      hero("Scan finished", F.utc(H.scannedAt, { dateOnly: true }), "UTC", "") +
+      "</div>" +
+      '<div class="grid g-2"><div class="card"><h3>Holder count trend <span class="right">' + toggle + "</span></h3>" + (hist.length > 1 ? lineSvg(hist, 520, 200, COL.lunc, (v) => F.num(Math.round(v))) : '<div class="note">Daily holder counts are recorded from ' + esc((hist[0] && new Date(hist[0][0]).toISOString().slice(0, 10)) || "today") + " UTC; the trend appears once there are two daily scans.</div>") + "</div>" +
+      '<div class="card"><h3>Holders by balance <span class="right">addresses · ' + sym + " held</span></h3>" + buckets + "</div></div>" +
+      '<div class="card" style="margin-top:14px"><h3>Top 100 ' + sym + ' holders <span class="right">Finder · Mintscan</span></h3><div class="table-wrap"><table class="vals"><thead><tr><th>#</th><th class="l">Address</th><th>' + sym + "</th><th>Share</th></tr></thead><tbody>" + rows + "</tbody></table></div>" +
+      '<div class="note">' + esc(X.holders.note || "") + " Module accounts and contracts are tagged from on-chain identity. Exchange wallets are labelled only when a public source confirms them.</div></div>";
+    A.bindTips(el);
+  }
+
   // ---------- render hook ----------
   function append(tabId, html) {
     const el = $(tabId);
@@ -726,7 +765,7 @@
     append("tab-burns", projectionCard(false) + leaderboardCard() + directBurnsCard());
     append("tab-supply", unbondingCard());
     append("tab-chain", oracleMarketCard());
-    renderStaking(); renderTreasury(); renderDefi(); renderActivity(); renderAlerts();
+    renderStaking(); renderTreasury(); renderDefi(); renderActivity(); renderHolders(); renderAlerts();
     checkAlerts();
   }
   function overviewMoves() {
@@ -743,9 +782,15 @@
     if (name === "redelWin") X.redelWin = v;
     if (name === "alertFilter") X.alertFilter = v;
     if (name === "ibcWin") X.ibcWin = v;
+    if (name === "holdDenom") X.holdDenom = v;
     render();
   });
 
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-copy]");
+    if (!b) return;
+    try { await navigator.clipboard.writeText(b.getAttribute("data-copy")); b.textContent = "✓"; setTimeout(() => { b.textContent = "⧉"; }, 1200); } catch (e) {}
+  });
   function start() {
     const btn = $("shareBtn");
     if (btn) btn.addEventListener("click", openShare);

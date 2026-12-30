@@ -36,9 +36,13 @@ jobs:
         continue-on-error: true
       - name: Build treasury, DeFi, oracle and activity data
         run: node scripts/build-ecosystem.mjs
+        timeout-minutes: 25
+        continue-on-error: true
       - name: Build overview summary
         run: node scripts/build-summary.mjs
-        timeout-minutes: 25
+      - name: Scan holders (incremental, time-budgeted)
+        run: node scripts/build-holders.mjs
+        timeout-minutes: 15
         continue-on-error: true
       - name: Stamp automatic cache-bust version
         run: node scripts/stamp-version.mjs
