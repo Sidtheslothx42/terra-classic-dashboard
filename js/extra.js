@@ -455,8 +455,7 @@
         '<div class="note">Active accounts are not shown: counting unique signers needs every transaction decoded, which the free public endpoints cannot serve reliably.</div></div>' +
       ibcCards(ibc) +
       exchangeCard() +
-      '<div class="card"><h3>Top tokens by liquidity <span class="right">Terraswap pools · both sides valued at current prices</span></h3>' +
-        (liq && liq.tokens ? '<div class="pool-list">' + liq.tokens.filter((t) => t.usd > 0).slice(0, 12).map((t) => '<div class="pool-row"><span class="nm">' + esc(t.symbol) + '</span><div class="track"><i style="width:' + ((t.usd / Math.max(...liq.tokens.map((x) => x.usd), 1)) * 100).toFixed(1) + '%;background:' + COL.community + '"></i></div><span class="amt">' + usd(t.usd) + " · " + t.pools + " pools</span></div>").join("") + '</div><div class="note">' + liq.pairs + " Terraswap pairs scanned. Other DEXs (Terraport, Garuda, CL8Y) are not included.</div>" : '<div class="muted small">Unavailable.</div>') + "</div>";
+      liquidityCards(liq);
     A.bindTips(el);
   }
 
@@ -778,6 +777,25 @@
       '<div class="table-wrap" style="margin-top:10px"><table class="vals"><thead><tr><th class="l">Wallet</th><th>LUNC balance</th><th>USTC balance</th><th>7d net LUNC</th><th class="l">Source</th></tr></thead><tbody>' + wallets + "</tbody></table></div>" +
       (large ? '<h3 style="margin-top:10px">Large transfers</h3><div class="feed moves">' + large + "</div>" : "") +
       '<div class="note">' + esc(F0.note) + " Only wallets confirmed by the cited public sources are included.</div></div>";
+  }
+
+
+  function liquidityCards(liq) {
+    if (!liq || !liq.tokens) return '<div class="card"><h3>Top tokens by liquidity</h3><div class="muted small">Unavailable.</div></div>';
+    const dexTxt = (t) => Object.entries(t.dexes || {}).filter(([, v]) => v > 0).map(([k]) => k).join(", ") || Object.keys(t.dexes || {}).join(", ");
+    const list = (rows, color) => {
+      const max = Math.max(...rows.map((x) => x.usd), 1);
+      return '<div class="pool-list">' + rows.map((t) => '<div class="pool-row"><span class="nm">' + esc(t.symbol) + '</span><div class="track"><i style="width:' + ((t.usd / max) * 100).toFixed(1) + '%;background:' + color + '"></i></div><span class="amt">' + usd(t.usd) + " · " + t.pools + " pools · " + esc(dexTxt(t)) + "</span></div>").join("") + "</div>";
+    };
+    const feat = liq.featured || [];
+    const cw = (liq.cw20 || []).filter((t) => !feat.some((f) => "cw20:" + f.addr === t.denom));
+    const cwRows = feat.concat(cw.sort((a, b) => b.usd - a.usd).slice(0, 15)).sort((a, b) => b.usd - a.usd);
+    const nat = (liq.native || []).filter((t) => t.usd > 0).slice(0, 10);
+    const dexes = Object.entries(liq.dexes || {}).map(([k, v]) => k + " " + v).join(" · ");
+    return '<div class="grid g-2" style="margin-top:14px"><div class="card"><h3>CW20 community tokens by liquidity <span class="right">both sides valued at current prices</span></h3>' + list(cwRows, COL.community) +
+      '<div class="note">JURIS and DO are always listed. Token symbols are read from each CW20 contract (token_info). Pools merged across ' + esc(dexes) + " pairs. Garuda lists only 10 pairs through its factory query.</div></div>" +
+      '<div class="card"><h3>Native and bridged tokens by liquidity <span class="right">LUNC, USTC, stablecoins, IBC</span></h3>' + list(nat, COL.lunc) +
+      '<div class="note">' + liq.pairs + " pairs scanned on Terraswap, Terraport and Garuda. Loop and Astroport Classic were not added: no verified factory was checked.</div></div></div>";
   }
 
   // ---------- render hook ----------

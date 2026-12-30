@@ -107,8 +107,17 @@ async function describeDenom(denom, cw20, cache) {
       info = { symbol: denom.slice(0, 12) + "…", decimals: 6, kind: "ibc", known: false };
     }
   } else if (denom.startsWith("cw20:") || denom.startsWith("terra1")) {
-    const c = cw20[denom.replace("cw20:", "")];
-    info = { symbol: c ? c.symbol : denom.slice(0, 12) + "…", decimals: c && c.decimals != null ? c.decimals : 6, kind: "cw20" };
+    const addr = denom.replace("cw20:", "");
+    const c = cw20[addr];
+    info = { symbol: c ? c.symbol : null, decimals: c && c.decimals != null ? c.decimals : 6, kind: "cw20" };
+    if (!info.symbol) {
+      // Not in the Terra assets list: read symbol and decimals from the token contract itself.
+      try {
+        const t = await lcd("/cosmwasm/wasm/v1/contract/" + addr + "/smart/" + Buffer.from(JSON.stringify({ token_info: {} })).toString("base64"));
+        if (t.data && t.data.symbol) { info.symbol = t.data.symbol; if (t.data.decimals != null) info.decimals = t.data.decimals; info.name = t.data.name; }
+      } catch (e) {}
+    }
+    if (!info.symbol) info.symbol = denom.slice(0, 12) + "…";
   } else info = { symbol: denom, decimals: 6, kind: "other" };
   cache[denom] = info;
   return info;
@@ -526,39 +535,79 @@ async function ibcFlows(ctx) {
 
 // ---------- top tokens by liquidity (Terraswap pools) ----------
 async function terraswapLiquidity(ctx) {
+  // DEX factories on Terra Classic:
+  // - Terraswap: factory terra1ulgw0td86nvs4wtpsc80thv6xelk76ut7a7apj (Terraswap docs / existing integration).
+  // - Terraport: factory terra1n75fgfc8clsssrm2k0fswgtzsvstdaah7la6sfu96szdu22xta0q57rqqr, from Terraport docs
+  //   https://terraport.gitbook.io/terraport-docs/resources/contracts (checked on chain: answers {"pairs":{}}).
+  // - Garuda DeFi (GDEX): pair factory terra1ypwj6sw25g0qcykv7mzmcvsndvx56r3yrgkaw3fds7yzwl7fwwcsnxkeh7, the creator of the
+  //   GDEX pool terra13nk3z... listed by Garuda on GeckoTerminal; on-chain label "Create Pair Factory", code 11411
+  //   (Garuda governance proposal #14 migrated the pair factory to code 11411). Pair format: asset1/asset2/contract.
+  const FACTORIES = [
+    { dex: "Terraswap", addr: "terra1ulgw0td86nvs4wtpsc80thv6xelk76ut7a7apj", kind: "terraswap" },
+    { dex: "Terraport", addr: "terra1n75fgfc8clsssrm2k0fswgtzsvstdaah7la6sfu96szdu22xta0q57rqqr", kind: "terraswap" },
+    { dex: "Garuda", addr: "terra1ypwj6sw25g0qcykv7mzmcvsndvx56r3yrgkaw3fds7yzwl7fwwcsnxkeh7", kind: "garuda" },
+  ];
+  // Community tokens the card always lists, verified on chain with token_info:
+  // JURIS = terra1vhgq25vwuhdhn9xjll0rhl2s67jzw78a4g2t78y5kz89q9lsdskq2pxcj2 (Juris Protocol docs https://docs.jurisprotocol.com/participation/addresses/, token_info symbol JURIS)
+  // DO = terra15p8su45k45axng8ue59rl6zph4at27s49u3agr6uqrx3dhcxpg3qt0ekdt (listed as DO Coin on luncscan.com/tokens, token_info name "Lunc Cookie Do Coin", symbol DO)
+  const FEATURED = [
+    { addr: "terra1vhgq25vwuhdhn9xjll0rhl2s67jzw78a4g2t78y5kz89q9lsdskq2pxcj2", symbol: "JURIS" },
+    { addr: "terra15p8su45k45axng8ue59rl6zph4at27s49u3agr6uqrx3dhcxpg3qt0ekdt", symbol: "DO" },
+  ];
+  const assetDenom = (a) => {
+    if (typeof a === "string") return a;
+    if (a.native) return a.native;
+    if (a.cw20) return "cw20:" + a.cw20;
+    if (a.native_token) return a.native_token.denom;
+    if (a.token) return "cw20:" + a.token.contract_addr;
+    return null;
+  };
   try {
-    const factory = "terra1ulgw0td86nvs4wtpsc80thv6xelk76ut7a7apj";
     const pairs = [];
-    let startAfter = null;
-    for (let i = 0; i < 40; i++) {
-      const q = { pairs: { limit: 30 } };
-      if (startAfter) q.pairs.start_after = startAfter;
-      const j = await lcd("/cosmwasm/wasm/v1/contract/" + factory + "/smart/" + Buffer.from(JSON.stringify(q)).toString("base64"));
-      const ps = (j.data && j.data.pairs) || [];
-      pairs.push(...ps);
-      if (ps.length < 30) break;
-      startAfter = ps[ps.length - 1].asset_infos;
+    const perDex = {};
+    for (const f of FACTORIES) {
+      let startAfter = null, n = 0;
+      try {
+        for (let i = 0; i < 60; i++) {
+          const q = { pairs: { limit: 30 } };
+          if (startAfter) q.pairs.start_after = startAfter;
+          const j = await lcd("/cosmwasm/wasm/v1/contract/" + f.addr + "/smart/" + Buffer.from(JSON.stringify(q)).toString("base64"));
+          const ps = (j.data && j.data.pairs) || [];
+          for (const p of ps) {
+            if (f.kind === "garuda") pairs.push({ dex: f.dex, contract: p.contract, denoms: [assetDenom(p.asset1), assetDenom(p.asset2)] });
+            else pairs.push({ dex: f.dex, contract: p.contract_addr, denoms: (p.asset_infos || []).map(assetDenom) });
+          }
+          n += ps.length;
+          if (ps.length < 30) break;
+          const last = ps[ps.length - 1];
+          startAfter = f.kind === "garuda" ? [last.asset1, last.asset2] : last.asset_infos;
+        }
+      } catch (e) { log(f.dex, "pairs failed", e.message); }
+      perDex[f.dex] = n;
     }
     const liq = new Map();
     const poolData = [];
     await pool(pairs, 6, async (p) => {
       try {
-        const j = await lcd("/cosmwasm/wasm/v1/contract/" + p.contract_addr + "/smart/" + Buffer.from(JSON.stringify({ pool: {} })).toString("base64"));
+        const j = await lcd("/cosmwasm/wasm/v1/contract/" + p.contract + "/smart/" + Buffer.from(JSON.stringify({ pool: {} })).toString("base64"));
+        const d = j.data || {};
+        let assets = d.assets;
+        if (!assets && d.asset1) assets = [{ info: d.asset1, amount: d.reserve1 }, { info: d.asset2, amount: d.reserve2 }];
         const sides = [];
-        for (const a of j.data.assets || []) {
-          const denom = a.info.native_token ? a.info.native_token.denom : "cw20:" + a.info.token.contract_addr;
+        for (const a of assets || []) {
+          const denom = assetDenom(a.info);
+          if (!denom) continue;
           const m = await describeDenom(denom, ctx.cw20, ctx.denomCache);
           let price = null;
           if (m.fiat && ctx.fx.rates[m.fiat]) price = 1 / ctx.fx.rates[m.fiat];
           else if (m.llama && ctx.prices[m.llama] != null) price = ctx.prices[m.llama];
           sides.push({ denom, symbol: m.symbol, amount: Number(a.amount) / 10 ** m.decimals, price });
         }
-        poolData.push(sides);
+        poolData.push({ dex: p.dex, sides });
       } catch (e) {}
     });
-    // Pass 1: direct prices. Pass 2: tokens without a price feed are valued from the priced side of their pools.
     const implied = new Map();
-    for (const sides of poolData) {
+    for (const { sides } of poolData) {
       if (sides.length !== 2) continue;
       for (const [x, y] of [[sides[0], sides[1]], [sides[1], sides[0]]]) {
         if (x.price == null && y.price != null && x.amount > 0) {
@@ -568,21 +617,20 @@ async function terraswapLiquidity(ctx) {
         }
       }
     }
-    for (const sides of poolData) {
-      const poolHasPriced = sides.some((x) => x.price != null);
+    for (const { dex, sides } of poolData) {
       for (const x of sides) {
         let price = x.price, via = "feed";
         if (price == null && implied.has(x.denom)) { const e = implied.get(x.denom); price = e.amt > 0 ? e.usd / e.amt : null; via = "pool"; }
-        const e = liq.get(x.denom) || { denom: x.denom, symbol: x.symbol, amount: 0, usd: 0, pools: 0, priced: price != null, via: price != null ? via : null };
+        const e = liq.get(x.denom) || { denom: x.denom, symbol: x.symbol, amount: 0, usd: 0, pools: 0, priced: price != null, via: price != null ? via : null, dexes: {} };
         e.amount += x.amount; e.pools++;
+        e.dexes[dex] = (e.dexes[dex] || 0) + (price != null ? x.amount * price : 0);
         if (price != null) e.usd += x.amount * price;
         liq.set(x.denom, e);
       }
-      void poolHasPriced;
     }
-    const rows = [...liq.values()].map((x) => ({ ...x, amount: r6(x.amount), usd: Math.round(x.usd) })).sort((a, b) => b.usd - a.usd || b.pools - a.pools);
-    log("terraswap pairs", pairs.length, "tokens", rows.length);
-    return { source: "Terraswap factory " + factory, pairs: pairs.length, tokens: rows.slice(0, 20) };
+    const rows = [...liq.values()].map((x) => ({ ...x, amount: r6(x.amount), usd: Math.round(x.usd), dexes: Object.fromEntries(Object.entries(x.dexes).map(([k, v]) => [k, Math.round(v)])), kind: x.denom.startsWith("cw20:") ? "cw20" : "native" })).sort((a, b) => b.usd - a.usd || b.pools - a.pools);
+    log("dex pairs", JSON.stringify(perDex), "pools read", poolData.length, "tokens", rows.length);
+    return { source: "Terraswap, Terraport and Garuda factories", dexes: perDex, pairs: pairs.length, tokens: rows.slice(0, 20), cw20: rows.filter((x) => x.kind === "cw20" && x.usd > 0).slice(0, 40), native: rows.filter((x) => x.kind === "native").slice(0, 15), featured: FEATURED.map((f) => ({ ...f, ...(rows.find((x) => x.denom === "cw20:" + f.addr) || { usd: 0, pools: 0, dexes: {} }) })) };
   } catch (e) { log("terraswap liquidity failed", e.message); return null; }
 }
 
