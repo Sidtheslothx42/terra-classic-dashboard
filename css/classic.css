@@ -218,6 +218,8 @@ td.barcell { width: 160px; min-width: 90px; }
   .top-links.share-slot { display: flex; margin-left: auto; }
   td.barcell { display: none; }
   .pool-row { grid-template-columns: minmax(70px, 110px) 1fr auto; }
+  .pool-row .amt { white-space: normal; text-align: right; max-width: 150px; overflow-wrap: anywhere; }
+  .pool-row .track { min-width: 24px; }
 }
 
 /* Mobile: keep key columns visible instead of clipping wide tables */
