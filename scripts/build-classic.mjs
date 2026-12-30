@@ -141,8 +141,8 @@ async function defi() {
     const c = chains.find((x) => x.name === "Terra Classic");
     const cutoff = Date.now() / 1000 - 91 * 86400;
     const series = hist.filter((x) => x.date >= cutoff).map((x) => [x.date * 1000, Math.round(x.tvl)]);
-    const rows = protocols.filter((p) => (p.chains || []).includes("Terra Classic") && p.category !== "CEX")
-      .map((p) => ({ name: p.name, category: p.category, tvl: (p.chainTvls || {})["Terra Classic"] || 0, change7d: p.change_7d ?? null }))
+    const rows = protocols.filter((p) => ((p.chainTvls || {})["Terra Classic"] > 0 || (p.chainTvls || {})["Terra"] > 0) && p.category !== "CEX")
+      .map((p) => ({ name: p.name, category: p.category, tvl: (p.chainTvls || {})["Terra Classic"] || (p.chainTvls || {})["Terra"] || 0, change7d: p.change_7d ?? null }))
       .filter((p) => p.tvl > 0).sort((a, b) => b.tvl - a.tvl).slice(0, 12);
     return { source: "DefiLlama", tvl: c ? c.tvl : null, series, protocols: rows };
   } catch (e) { log("defillama failed", e.message); return readJson("classic.json", {}).defi || null; }

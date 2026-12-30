@@ -30,6 +30,14 @@ jobs:
           node-version: 24
       - name: Build data snapshots and history
         run: node scripts/build-classic.mjs
+      - name: Build burn leaderboard and staking flows
+        run: node scripts/build-activity.mjs
+        timeout-minutes: 25
+        continue-on-error: true
+      - name: Build treasury, DeFi, oracle and activity data
+        run: node scripts/build-ecosystem.mjs
+        timeout-minutes: 25
+        continue-on-error: true
       - name: Stamp automatic cache-bust version
         run: node scripts/stamp-version.mjs
       - name: Commit if changed

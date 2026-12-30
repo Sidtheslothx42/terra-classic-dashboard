@@ -18,7 +18,7 @@ async function open(width, url) {
   await p.waitForTimeout(3500);
   return { ctx, p, errors };
 }
-const tabs = ["overview", "price", "tax", "burns", "supply", "validators", "chain"];
+const tabs = ["overview", "price", "tax", "burns", "supply", "validators", "staking", "treasury", "defi", "activity", "chain", "alerts"];
 for (const width of [1440, 390]) {
   for (const t of tabs) {
     const { ctx, p, errors } = await open(width, base + "#" + t);
@@ -28,7 +28,7 @@ for (const width of [1440, 390]) {
     report.push({ file, errors, overflow: ov.sw > ov.cw + 1 ? ov : null });
     await ctx.close();
   }
-  for (const t of ["overview", "burns", "validators"]) {
+  for (const t of tabs) {
     const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 1000 }, isMobile: width < 600 });
     const p = await ctx.newPage();
     const errors = [];

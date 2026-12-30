@@ -10,7 +10,7 @@
   const GOV = "https://sidtheslothx42.github.io/terra-governance-tracker/#overview/lunc";
   const FINDER_ACC = "https://finder.terraclassic.community/columbus-5/account/";
   const FINDER_VAL = "https://finder.terraclassic.community/columbus-5/staking/";
-  const TABS = ["overview", "price", "tax", "burns", "supply", "validators", "chain"];
+  const TABS = ["overview", "price", "tax", "burns", "supply", "validators", "staking", "treasury", "defi", "activity", "chain", "alerts"];
   const COL = { lunc: "#4f8cff", burn: "#c1121f", burnSoft: "#e0242f", good: "#3ecf8e", warn: "#f0a43e", bad: "#f0635f", oracle: "#b06cf0", community: "#f2c14e", unbond: "#f0a43e", liquid: "#5b6475", ustc: "#3ecf8e", direct: "#f2c14e" };
 
   const S = { snap: null, history: null, burns: null, prices: null, live: {}, source: {}, errors: [], tab: "overview", loadedAt: null, priceChart: null, valSort: { key: "tokens", dir: -1 }, burnMode: "day", burnAsset: "lunc" };
@@ -724,8 +724,10 @@
   // ---------- shell ----------
   function renderAll() {
     renderOverview(); renderPrice(); renderTax(); renderBurns(); renderSupply(); renderValidators(); renderChain();
+    if (window.TC_EXTRA && window.TC_EXTRA.render) { try { window.TC_EXTRA.render(); } catch (e) { console.warn("extra", e); } }
     renderStatus();
   }
+  window.TC_APP = { S, chain, px, burnDays, taxSplit, compact, price, usd, pctv, chg, signed, dayLabel, hero, stackBar, param, barsChart, lineSvg, bindTips, showTip, local, lcd, supplyBreakdown };
 
   function renderStatus() {
     const c = chain();
